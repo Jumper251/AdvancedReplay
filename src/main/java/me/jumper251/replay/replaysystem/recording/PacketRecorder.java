@@ -78,6 +78,12 @@ public class PacketRecorder extends AbstractListener {
 		if (VersionUtil.isAbove(VersionEnum.V1_21)) {
 			RECORDED_PACKETS.add(WrapperPlayServerEntityTeleport.TYPE);
 		}
+
+		if (VersionUtil.isAbove(VersionEnum.V26_3)) {
+			// 26.3 replaced the arm animation packet with the punch packet
+			RECORDED_PACKETS.remove(PacketType.Play.Client.ARM_ANIMATION);
+			RECORDED_PACKETS.add(WrapperPlayClientArmAnimation.TYPE);
+		}
 		
 		this.packetAdapter = new PacketAdapter(ReplaySystem.getInstance(), ListenerPriority.HIGHEST, RECORDED_PACKETS) {
 			@Override
@@ -116,7 +122,7 @@ public class PacketRecorder extends AbstractListener {
 							data = new EntityActionData(packet.getAction());
 						}
 					}
-					if (event.getPacketType() == PacketType.Play.Client.ARM_ANIMATION) {
+					if (event.getPacketType().equals(WrapperPlayClientArmAnimation.TYPE)) {
 						data = new AnimationData(0);
 					}
 					

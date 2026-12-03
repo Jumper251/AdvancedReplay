@@ -6,7 +6,6 @@ import java.util.*;
 import com.comphenix.packetwrapper.*;
 import com.comphenix.protocol.PacketType;
 import com.comphenix.protocol.ProtocolLibrary;
-import com.comphenix.protocol.events.InternalStructure;
 import com.comphenix.protocol.events.PacketContainer;
 import com.comphenix.protocol.wrappers.*;
 import com.google.common.collect.Lists;
@@ -169,10 +168,7 @@ public class PacketNPC implements INPC{
 
 		packet.setEntityID(this.id);
 		if (VersionUtil.isAbove(VersionEnum.V1_21)) {
-			InternalStructure internalStructure = packet.getHandle().getStructures().getValues().get(0);
-			internalStructure.getVectors().write(0, new Vector(loc.getX(), loc.getY(), loc.getZ()));
-			internalStructure.getFloat().write(0, loc.getYaw());
-			internalStructure.getFloat().write(1, loc.getPitch());
+			packet.setLocation(loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(), loc.getPitch());
 		} else {
 			packet.setX(loc.getX());
 			packet.setY(loc.getY());
@@ -265,11 +261,31 @@ public class PacketNPC implements INPC{
 			return;
 		}
 
-		WrapperPlayServerAnimation packet = new WrapperPlayServerAnimation();
-		
-		packet.setEntityID(this.id);
-		packet.setAnimation(id);
-		
+		AbstractPacket packet;
+
+		if (VersionUtil.isAbove(VersionEnum.V26_3)) {
+			// 26.3 moved swings to their own packet and shifted the remaining animation ids.
+			// Recorded ids keep the old numbering (0 = swing main hand, 2 = wake up, 3 = swing off hand, 4 = critical, 5 = magic critical).
+			if (id == 0 || id == 3) {
+				WrapperPlayServerSwingAnimation swing = new WrapperPlayServerSwingAnimation();
+				swing.setEntityID(this.id);
+				swing.setOffHand(id == 3);
+				packet = swing;
+			} else if (id >= 2 && id <= 5) {
+				WrapperPlayServerAnimation animation = new WrapperPlayServerAnimation();
+				animation.setEntityID(this.id);
+				animation.setAnimation(id == 2 ? 0 : id - 3);
+				packet = animation;
+			} else {
+				return;
+			}
+		} else {
+			WrapperPlayServerAnimation animation = new WrapperPlayServerAnimation();
+			animation.setEntityID(this.id);
+			animation.setAnimation(id);
+			packet = animation;
+		}
+
 		for (Player player : this.visible) {
 			if (player != null) {
 				packet.sendPacket(player);

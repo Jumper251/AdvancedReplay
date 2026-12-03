@@ -120,6 +120,7 @@ public class EntityMappings {
         entityLookup.put("ZOMBIE_NAUTILUS", 124);
         entityLookup.put("CAMEL_HUSK", 125);
         entityLookup.put("PARCHED", 126);
+        entityLookup.put("SULFUR_CUBE", 127);
     }
 
 }
