@@ -2,6 +2,9 @@ package me.jumper251.replay.utils;
 
 import java.lang.reflect.Field;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 
 import org.bukkit.Bukkit;
@@ -66,9 +69,13 @@ public class VersionUtil {
 		V1_20(13),
 		V1_21(14),
         V1_21_10(15),
-        V26_1(16);
+        V26_1(16),
+        V26_2(17),
+        V26_3(18);
 
 		
+		private static final Pattern VERSION_PATTERN = Pattern.compile("^(\\d+)\\.(\\d+)(?:\\.(\\d+))?");
+
 		private int order;
 
 		VersionEnum(int order) {
@@ -89,33 +96,38 @@ public class VersionUtil {
 
 		public static VersionEnum parseVersion() {
 			// Extract base version string (e.g., "1.21.1" from "1.21.1-R0.1-SNAPSHOT")
-			String version = Bukkit.getBukkitVersion().split("-")[0];
-			String[] parts = version.split("\\.");
+			// Spigot reports e.g. "26.3-R0.1-SNAPSHOT", Paper 26.x reports e.g. "26.3.build.273-stable"
+			String version = Bukkit.getBukkitVersion();
+			VersionEnum parsed = parseVersion(version);
+			if (parsed != null) return parsed;
 
-			// Safely parse major and minor components
-			String major = parts[0];
-			String minor = parts.length > 1 ? parts[1] : "0";
+			// Log warning on startup and use the latest supported version as fallback
+			Bukkit.getLogger().warning("[AdvancedReplay] Detected untested or unsupported Minecraft version: " + version + ". Falling back to latest known version.");
+			return VersionEnum.values()[VersionEnum.values().length - 1];
+		}
 
-			// Safely parse patch version; default to 0 if absent (e.g., "1.21")
-			int patchInt = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
-			String patchStr = String.valueOf(patchInt);
+		/**
+		 * Maps a Bukkit version string to the closest known VersionEnum with the same major and minor
+		 * version and a patch version lower or equal to the given one.
+		 *
+		 * @return the matching VersionEnum or null if the version is unknown
+		 */
+		static VersionEnum parseVersion(String bukkitVersion) {
+			Matcher matcher = VERSION_PATTERN.matcher(bukkitVersion);
+			if (!matcher.find()) return null;
 
-			String majorMinor = major + "_" + minor;
-			String majorMinorPatch = majorMinor + "_" + patchStr;
+			String majorMinor = matcher.group(1) + "_" + matcher.group(2);
+			int patch = matcher.group(3) != null ? Integer.parseInt(matcher.group(3)) : 0;
 
 			return Arrays.stream(VersionEnum.values())
-					.filter(v -> v.toString().equals("V" + majorMinorPatch)
-							|| (v.getPatch() != 0 && v.getPatch() < patchInt))
-					.findAny()
-					.orElseGet(() -> {
-						try {
-							return VersionEnum.valueOf("V" + majorMinor);
-						} catch (IllegalArgumentException e) {
-							// Log warning on startup and use the latest supported version as fallback
-							Bukkit.getLogger().warning("[AdvancedReplay] Detected untested or unsupported Minecraft version: " + version + ". Falling back to latest known version.");
-							return VersionEnum.values()[VersionEnum.values().length - 1];
-						}
-					});
+					.filter(v -> v.getMajorMinor().equals(majorMinor) && v.getPatch() <= patch)
+					.max(Comparator.comparingInt(VersionEnum::getPatch))
+					.orElse(null);
+		}
+
+		private String getMajorMinor() {
+			String[] parts = this.name().substring(1).split("_");
+			return parts[0] + "_" + parts[1];
 		}
 
 	}

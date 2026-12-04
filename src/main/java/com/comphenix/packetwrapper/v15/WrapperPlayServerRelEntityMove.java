@@ -18,6 +18,12 @@
  */
 package com.comphenix.packetwrapper.v15;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+
+import me.jumper251.replay.utils.VersionUtil;
+import me.jumper251.replay.utils.VersionUtil.VersionEnum;
+
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 
@@ -25,6 +31,7 @@ import com.comphenix.packetwrapper.AbstractPacket;
 import com.comphenix.protocol.PacketType;
 import com.comphenix.protocol.events.PacketContainer;
 import com.comphenix.protocol.events.PacketEvent;
+import com.comphenix.protocol.utility.MinecraftReflection;
 
 public class WrapperPlayServerRelEntityMove extends AbstractPacket {
 	public static final PacketType TYPE =
@@ -80,26 +87,56 @@ public class WrapperPlayServerRelEntityMove extends AbstractPacket {
 	}
 
 	public short getDx() {
+		if (VersionUtil.isAbove(VersionEnum.V26_3)) {
+			return getDelta()[0];
+		}
+
 		return handle.getShorts().read(0);
 	}
 
 	public void setDx(short value) {
+		if (VersionUtil.isAbove(VersionEnum.V26_3)) {
+			short[] delta = getDelta();
+			setDelta(value, delta[1], delta[2]);
+			return;
+		}
+
 		handle.getShorts().write(0, value);
 	}
 
 	public short getDy() {
+		if (VersionUtil.isAbove(VersionEnum.V26_3)) {
+			return getDelta()[1];
+		}
+
 		return handle.getShorts().read(1);
 	}
 
 	public void setDy(short value) {
+		if (VersionUtil.isAbove(VersionEnum.V26_3)) {
+			short[] delta = getDelta();
+			setDelta(delta[0], value, delta[2]);
+			return;
+		}
+
 		handle.getShorts().write(1, value);
 	}
 
 	public short getDz() {
+		if (VersionUtil.isAbove(VersionEnum.V26_3)) {
+			return getDelta()[2];
+		}
+
 		return handle.getShorts().read(2);
 	}
 
 	public void setDz(short value) {
+		if (VersionUtil.isAbove(VersionEnum.V26_3)) {
+			short[] delta = getDelta();
+			setDelta(delta[0], delta[1], value);
+			return;
+		}
+
 		handle.getShorts().write(2, value);
 	}
 
@@ -119,5 +156,55 @@ public class WrapperPlayServerRelEntityMove extends AbstractPacket {
 	 */
 	public void setOnGround(boolean value) {
 		handle.getBooleans().write(0, value);
+	}
+
+	private short[] getDelta() {
+		Delta.init();
+
+		Object delta = handle.getModifier().withType(Delta.TYPE).read(0);
+		if (!Delta.LINEAR.isInstance(delta)) {
+			return new short[3];
+		}
+
+		try {
+			return new short[] {
+					(short) Delta.X.invoke(delta),
+					(short) Delta.Y.invoke(delta),
+					(short) Delta.Z.invoke(delta)
+			};
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException("Cannot read the 26.3 entity move packet", e);
+		}
+	}
+
+	private void setDelta(short x, short y, short z) {
+		Delta.init();
+
+		try {
+			handle.getModifier().withType(Delta.TYPE).write(0, Delta.CONSTRUCTOR.newInstance(x, y, z));
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException("Cannot write the 26.3 entity move packet", e);
+		}
+	}
+
+	private static final class Delta {
+		private static Class<?> TYPE, LINEAR;
+		private static Constructor<?> CONSTRUCTOR;
+		private static Method X, Y, Z;
+
+		private static synchronized void init() {
+			if (TYPE != null) return;
+
+			try {
+				TYPE = MinecraftReflection.getMinecraftClass("network.protocol.game.VecDelta");
+				LINEAR = MinecraftReflection.getMinecraftClass("network.protocol.game.VecDelta$Linear");
+				CONSTRUCTOR = LINEAR.getConstructor(short.class, short.class, short.class);
+				X = LINEAR.getMethod("xa");
+				Y = LINEAR.getMethod("ya");
+				Z = LINEAR.getMethod("za");
+			} catch (ReflectiveOperationException e) {
+				throw new IllegalStateException("Cannot access the 26.3 entity move packet", e);
+			}
+		}
 	}
 }
