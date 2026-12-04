@@ -73,3 +73,5 @@ processResources {
 build {
     dependsOn shadowJar
 }
+
+apply from: 'gradle/run-server.gradle'
