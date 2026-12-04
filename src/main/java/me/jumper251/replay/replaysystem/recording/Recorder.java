@@ -42,6 +42,9 @@ public class Recorder {
 
     private CommandSender sender;
 
+    private final Object dataLock = new Object();
+    private boolean stopped;
+
     public Recorder(Replay replay, List<Player> players, CommandSender sender) {
         this.players = new ArrayList<>();
         this.data = new ReplayData();
@@ -128,37 +131,46 @@ public class Recorder {
     }
 
     public void addData(int tick, ActionData actionData) {
-        List<ActionData> list = new ArrayList<>();
-        if (this.data.getActions().containsKey(tick)) {
-            list = this.data.getActions().get(tick);
-        }
+        synchronized (dataLock) {
+            if (this.stopped) return;
 
-        list.add(actionData);
-        this.data.getActions().put(tick, list);
+            List<ActionData> list = new ArrayList<>();
+            if (this.data.getActions().containsKey(tick)) {
+                list = this.data.getActions().get(tick);
+            }
+
+            list.add(actionData);
+            this.data.getActions().put(tick, list);
+        }
     }
 
     public void stop(boolean save) {
-        this.packetRecorder.unregister();
-        this.run.cancel();
+        synchronized (dataLock) {
+            if (this.stopped) return;
 
-        if (save) {
-            this.data.setDuration(this.currentTick);
+            this.stopped = true;
+            this.packetRecorder.unregister();
+            this.run.cancel();
 
-            String creator = this.sender != null ? this.sender.getName() : "CONSOLE";
-            this.data.setCreator(creator);
-            this.data.setWatchers(new HashMap<>());
-            this.replay.setData(this.data);
-            this.replay.setReplayInfo(new ReplayInfo(this.replay.getId(), creator, System.currentTimeMillis(), this.currentTick));
-            ReplaySaver.save(this.replay);
-        } else {
-            this.data.getActions().clear();
-        }
+            if (save) {
+                this.data.setDuration(this.currentTick);
 
-        this.replay.setRecording(false);
+                String creator = this.sender != null ? this.sender.getName() : "CONSOLE";
+                this.data.setCreator(creator);
+                this.data.setWatchers(new HashMap<>());
+                this.replay.setData(this.data);
+                this.replay.setReplayInfo(new ReplayInfo(this.replay.getId(), creator, System.currentTimeMillis(), this.currentTick));
+                ReplaySaver.save(this.replay);
+            } else {
+                this.data.getActions().clear();
+            }
+
+            this.replay.setRecording(false);
 
 
-        if (ReplayManager.activeReplays.containsKey(this.replay.getId())) {
-            ReplayManager.activeReplays.remove(this.replay.getId());
+            if (ReplayManager.activeReplays.containsKey(this.replay.getId())) {
+                ReplayManager.activeReplays.remove(this.replay.getId());
+            }
         }
     }
 

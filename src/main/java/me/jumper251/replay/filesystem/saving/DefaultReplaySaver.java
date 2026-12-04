@@ -9,6 +9,8 @@ import me.jumper251.replay.utils.fetcher.Acceptor;
 import me.jumper251.replay.utils.fetcher.Consumer;
 
 import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -39,12 +41,10 @@ public class DefaultReplaySaver implements IReplaySaver {
         if (!DIR.exists()) DIR.mkdirs();
 
         File file = new File(DIR, replay.getId() + ".replay");
-
+        File temporary = new File(DIR, replay.getId() + ".replay.tmp");
 
         try {
-            if (!file.exists()) file.createNewFile();
-
-            try (FileOutputStream fileOut = new FileOutputStream(file);
+            try (FileOutputStream fileOut = new FileOutputStream(temporary);
                  GZIPOutputStream gOut = new GZIPOutputStream(fileOut);
                  ObjectOutputStream objectOut = new ObjectOutputStream(gOut)) {
 
@@ -52,7 +52,10 @@ public class DefaultReplaySaver implements IReplaySaver {
                 objectOut.flush();
             }
 
+            Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+
         } catch (IOException e) {
+            temporary.delete();
             e.printStackTrace();
         }
 
