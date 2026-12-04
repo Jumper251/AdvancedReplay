@@ -1,0 +1,189 @@
+// Starts a local Paper server with this plugin installed, for manual testing.
+// The EULA is accepted automatically, so running this task means you agree to
+// https://aka.ms/MinecraftEULA
+//
+//   ./gradlew runServer
+//   ./gradlew runServer -PrunServerMinecraftVersion=26.1.2
+//   ./gradlew runServer -PrunServerJava="C:\Program Files\Java\jdk-25"
+//   ./gradlew runServer -PrunServerProtocolLibJar=path/to/ProtocolLib.jar
+//
+// The server runs from ./run, which is ignored by git. Paper and ProtocolLib
+// are downloaded on the first run; delete run/plugins/ProtocolLib.jar to pick
+// up a newer ProtocolLib development build.
+
+import groovy.json.JsonSlurper
+
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+def paperApi = 'https://fill.papermc.io/v3/projects/paper'
+// ProtocolLib only publishes 26.3-compatible builds through its CI for now.
+def protocolLibUrl = 'https://ci.dmulloy2.net/job/ProtocolLib/lastSuccessfulBuild/artifact/build/libs/ProtocolLib.jar'
+
+def runServerDirectory = layout.projectDirectory.dir('run')
+def runServerVersion = providers.gradleProperty('runServerMinecraftVersion').getOrElse('26.3')
+def runServerBuild = providers.gradleProperty('runServerPaperBuild').getOrElse('latest')
+def runServerJavaProperty = providers.gradleProperty('runServerJava')
+def runServerProtocolLibProperty = providers.gradleProperty('runServerProtocolLibJar')
+
+def isWindows = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
+def javaExecutableName = isWindows ? 'bin/java.exe' : 'bin/java'
+
+def fetchText = { String url ->
+    def connection = new URL(url).openConnection()
+    connection.connectTimeout = 30_000
+    connection.readTimeout = 300_000
+    connection.setRequestProperty('User-Agent', 'AdvancedReplay/runServer')
+    connection.inputStream.withStream { input -> input.getText('UTF-8') }
+}
+
+def download = { String url, File target ->
+    def temporary = new File(target.parentFile, "${target.name}.part")
+    temporary.delete()
+    def connection = new URL(url).openConnection()
+    connection.connectTimeout = 30_000
+    connection.readTimeout = 300_000
+    connection.setRequestProperty('User-Agent', 'AdvancedReplay/runServer')
+    connection.inputStream.withStream { input ->
+        temporary.withOutputStream { output -> output << input }
+    }
+    Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+}
+
+def javaMajor = { File executable ->
+    try {
+        def process = new ProcessBuilder(executable.absolutePath, '-version').redirectErrorStream(true).start()
+        def output = process.inputStream.getText('UTF-8')
+        process.waitFor()
+        def matcher = output =~ /version "(\d+)(?:\.(\d+))?/
+        if (!matcher.find()) {
+            return -1
+        }
+        int major = matcher.group(1) as int
+        return major == 1 ? (matcher.group(2) as int) : major
+    } catch (Exception ignored) {
+        return -1
+    }
+}
+
+def javaCandidates = {
+    def homes = new LinkedHashSet<File>()
+    def javaHome = System.getenv('JAVA_HOME')
+    if (javaHome) {
+        homes << new File(javaHome)
+    }
+    ['.gradle/jdks', '.jdks'].each { relativePath ->
+        def directory = new File(System.getProperty('user.home'), relativePath)
+        directory.listFiles()?.findAll { it.isDirectory() }?.each { homes << it }
+    }
+    def installDirectories = [new File('/usr/lib/jvm')]
+    def programFiles = System.getenv('ProgramFiles')
+    if (programFiles) {
+        installDirectories << new File(programFiles, 'Java')
+    }
+    installDirectories.each { directory ->
+        directory.listFiles()?.findAll { it.isDirectory() }?.each { homes << it }
+    }
+    homes.collect { new File(it, javaExecutableName) }.findAll { it.isFile() }
+}
+
+def resolveJava = { Integer minimumMajor ->
+    if (runServerJavaProperty.isPresent()) {
+        def executable = new File(runServerJavaProperty.get())
+        if (executable.isDirectory()) {
+            executable = new File(executable, javaExecutableName)
+        }
+        if (!executable.isFile()) {
+            throw new GradleException("runServerJava does not point to a Java executable: ${executable}")
+        }
+        return executable
+    }
+
+    def newest = javaCandidates()
+        .collect { [file: it, major: javaMajor(it)] }
+        .findAll { it.major > 0 }
+        .max { it.major }
+    if (newest == null) {
+        throw new GradleException('No Java installation found. Set JAVA_HOME or pass -PrunServerJava=<path>.')
+    }
+    if (minimumMajor != null && newest.major < minimumMajor) {
+        throw new GradleException("Minecraft ${runServerVersion} requires Java ${minimumMajor}, " +
+            "but the newest installation found is Java ${newest.major} (${newest.file}). " +
+            'Pass -PrunServerJava=<path> or set JAVA_HOME.')
+    }
+    return newest.file
+}
+
+tasks.register('runServer') {
+    group = 'minecraft'
+    description = 'Runs a Paper server with the built plugin installed and the EULA accepted.'
+    dependsOn tasks.named('shadowJar')
+
+    doLast {
+        def runDirectory = runServerDirectory.asFile
+        def pluginsDirectory = new File(runDirectory, 'plugins')
+        runDirectory.mkdirs()
+        pluginsDirectory.mkdirs()
+
+        def versions = new JsonSlurper().parseText(fetchText("${paperApi}/versions")).versions
+        def version = versions.find { it.version.id == runServerVersion }
+        if (version == null) {
+            throw new GradleException("Paper does not provide Minecraft ${runServerVersion}.")
+        }
+        def minimumJava = version.version.java?.version?.minimum as Integer
+
+        def buildEndpoint = runServerBuild == 'latest'
+            ? "${paperApi}/versions/${runServerVersion}/builds/latest"
+            : "${paperApi}/versions/${runServerVersion}/builds/${runServerBuild}"
+        def build = new JsonSlurper().parseText(fetchText(buildEndpoint))
+        def serverDownload = build.downloads['server:default']
+        def serverJar = new File(runDirectory, serverDownload.name)
+
+        runDirectory.listFiles()?.each { file ->
+            if (file.name ==~ /paper-.*\.jar/ && file != serverJar) {
+                file.delete()
+            }
+        }
+        if (!serverJar.isFile()) {
+            logger.lifecycle("Downloading ${serverDownload.name}")
+            download(serverDownload.url, serverJar)
+        }
+
+        new File(runDirectory, 'eula.txt').text =
+            '#By changing the setting below to TRUE you are indicating your agreement to our EULA (https://aka.ms/MinecraftEULA).\n' +
+            'eula=true\n'
+
+        pluginsDirectory.listFiles()?.each { file ->
+            if (file.name ==~ /(?i)^(advancedreplay|replay).*\.jar$/) {
+                file.delete()
+            }
+        }
+        Files.copy(
+            tasks.shadowJar.archiveFile.get().asFile.toPath(),
+            new File(pluginsDirectory, 'Replay.jar').toPath(),
+            StandardCopyOption.REPLACE_EXISTING
+        )
+
+        def protocolLibJar = new File(pluginsDirectory, 'ProtocolLib.jar')
+        if (runServerProtocolLibProperty.isPresent()) {
+            def source = new File(runServerProtocolLibProperty.get())
+            if (!source.isFile()) {
+                throw new GradleException("runServerProtocolLibJar does not point to a jar: ${source}")
+            }
+            Files.copy(source.toPath(), protocolLibJar.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } else if (!protocolLibJar.isFile()) {
+            logger.lifecycle('Downloading ProtocolLib development build')
+            download(protocolLibUrl, protocolLibJar)
+        }
+
+        def java = resolveJava(minimumJava)
+        logger.lifecycle("Starting Paper ${runServerVersion} build ${build.id} with Java ${javaMajor(java)} (${java})")
+
+        exec {
+            workingDir runDirectory
+            executable java
+            args '-Xms1G', '-Xmx2G', '-jar', serverJar.name, '--nogui'
+            standardInput = System.in
+        }
+    }
+}
