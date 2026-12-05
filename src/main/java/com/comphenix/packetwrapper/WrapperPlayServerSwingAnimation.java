@@ -18,60 +18,30 @@
  */
 package com.comphenix.packetwrapper;
 
-import java.lang.reflect.Constructor;
+import org.bukkit.World;
+import org.bukkit.entity.Entity;
 
 import com.comphenix.protocol.PacketType;
 import com.comphenix.protocol.events.PacketContainer;
+import com.comphenix.protocol.events.PacketEvent;
 import com.comphenix.protocol.utility.MinecraftReflection;
+import com.comphenix.protocol.wrappers.EnumWrappers.Hand;
+
+import me.jumper251.replay.utils.ReflectionHelper;
 
 /**
  * Swing animation packet, added in 26.3 when swings were split off from the animate packet.
  */
 public class WrapperPlayServerSwingAnimation extends AbstractPacket {
-	public static final PacketType TYPE = getType();
-
-	private static final Class<?> HAND_CLASS;
-	private static final Object MAIN_HAND, OFF_HAND, DEFAULT_ANIMATION;
-	private static final Constructor<?> CONSTRUCTOR;
-
-	static {
-		try {
-			HAND_CLASS = MinecraftReflection.getMinecraftClass("world.InteractionHand");
-			MAIN_HAND = HAND_CLASS.getField("MAIN_HAND").get(null);
-			OFF_HAND = HAND_CLASS.getField("OFF_HAND").get(null);
-
-			Class<?> animationClass = MinecraftReflection.getMinecraftClass("world.item.component.SwingAnimation");
-			DEFAULT_ANIMATION = animationClass.getField("DEFAULT").get(null);
-
-			CONSTRUCTOR = MinecraftReflection.getMinecraftClass("network.protocol.game.ClientboundSwingAnimationPacket")
-					.getConstructor(int.class, HAND_CLASS, animationClass);
-		} catch (ReflectiveOperationException e) {
-			throw new ExceptionInInitializerError(e);
-		}
-	}
+	public static final PacketType TYPE = PacketType.fromClass(MinecraftReflection.getMinecraftClass("network.protocol.game.ClientboundSwingAnimationPacket"));
 
 	public WrapperPlayServerSwingAnimation() {
-		this(0, false);
-	}
-
-	public WrapperPlayServerSwingAnimation(int entityID, boolean offHand) {
-		super(createPacket(entityID, offHand), TYPE);
+		// Built with the real constructor, ProtocolLib has no default for the swing animation field
+		super(new PacketContainer(TYPE, ReflectionHelper.getInstance().createSwingAnimationPacket(0)), TYPE);
 	}
 
 	public WrapperPlayServerSwingAnimation(PacketContainer packet) {
 		super(packet, TYPE);
-	}
-
-	private static PacketType getType() {
-		return PacketType.fromClass(MinecraftReflection.getMinecraftClass("network.protocol.game.ClientboundSwingAnimationPacket"));
-	}
-
-	private static PacketContainer createPacket(int entityID, boolean offHand) {
-		try {
-			return PacketContainer.fromPacket(CONSTRUCTOR.newInstance(entityID, offHand ? OFF_HAND : MAIN_HAND, DEFAULT_ANIMATION));
-		} catch (ReflectiveOperationException e) {
-			throw new IllegalStateException("Cannot create the 26.3 swing animation packet", e);
-		}
 	}
 
 	/**
@@ -93,20 +63,40 @@ public class WrapperPlayServerSwingAnimation extends AbstractPacket {
 	}
 
 	/**
-	 * Retrieve whether the off hand is swinging.
+	 * Retrieve the swinging entity.
 	 *
-	 * @return The current hand
+	 * @param world - the current world of the entity.
+	 * @return The swinging entity.
 	 */
-	public boolean isOffHand() {
-		return OFF_HAND.equals(handle.getModifier().withType(HAND_CLASS).read(0));
+	public Entity getEntity(World world) {
+		return handle.getEntityModifier(world).read(0);
 	}
 
 	/**
-	 * Set whether the off hand is swinging.
+	 * Retrieve the swinging entity.
+	 *
+	 * @param event - the packet event.
+	 * @return The swinging entity.
+	 */
+	public Entity getEntity(PacketEvent event) {
+		return getEntity(event.getPlayer().getWorld());
+	}
+
+	/**
+	 * Retrieve the swinging hand.
+	 *
+	 * @return The current hand
+	 */
+	public Hand getHand() {
+		return handle.getHands().read(0);
+	}
+
+	/**
+	 * Set the swinging hand.
 	 *
 	 * @param value - new value.
 	 */
-	public void setOffHand(boolean value) {
-		handle.getModifier().withType(HAND_CLASS).write(0, value ? OFF_HAND : MAIN_HAND);
+	public void setHand(Hand value) {
+		handle.getHands().write(0, value);
 	}
 }

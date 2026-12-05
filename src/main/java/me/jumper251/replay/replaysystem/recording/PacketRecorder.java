@@ -51,7 +51,9 @@ public class PacketRecorder extends AbstractListener {
 	private ReplayOptimizer optimizer;
 	
 	private AbstractListener compListener, listener;
-	
+
+	private SwingTracker swingTracker;
+
 	
 	public PacketRecorder(Recorder recorder) {
 		super();
@@ -80,11 +82,11 @@ public class PacketRecorder extends AbstractListener {
 		}
 
 		if (VersionUtil.isAbove(VersionEnum.V26_3)) {
-			// 26.3 replaced the arm animation packet with the punch packet
+			// 26.3 removed the arm animation packet, swings are recorded by the SwingTracker instead
 			RECORDED_PACKETS.remove(PacketType.Play.Client.ARM_ANIMATION);
-			RECORDED_PACKETS.add(WrapperPlayClientArmAnimation.TYPE);
+			this.swingTracker = new SwingTracker(this);
 		}
-		
+
 		this.packetAdapter = new PacketAdapter(ReplaySystem.getInstance(), ListenerPriority.HIGHEST, RECORDED_PACKETS) {
 			@Override
 			public void onPacketReceiving(PacketEvent event) {
@@ -350,7 +352,11 @@ public class PacketRecorder extends AbstractListener {
 		super.unregister();
 		
 		ProtocolLibrary.getProtocolManager().removePacketListener(this.packetAdapter);
-		
+
+		if (this.swingTracker != null) {
+			this.swingTracker.cancel();
+		}
+
 		if (this.compListener != null) {
 			this.compListener.unregister();
 		}

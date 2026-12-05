@@ -214,6 +214,7 @@ public class ExplosionData extends PacketData implements Serializable {
 			if (getExplosionSound() != null) {
 				packet.setSound(Sound.valueOf(getExplosionSound()));
 			}
+			packet.setPlaySound(true);
 			packet.setSmallExplosionParticleId(getSmallExplosionParticleId());
 			try {
 				Class<?> particleClass = Class.forName("org.bukkit.Particle");

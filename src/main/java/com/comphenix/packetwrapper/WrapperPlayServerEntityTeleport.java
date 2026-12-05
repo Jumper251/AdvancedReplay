@@ -18,11 +18,8 @@
  */
 package com.comphenix.packetwrapper;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
-
 import com.comphenix.protocol.events.InternalStructure;
-import com.comphenix.protocol.utility.MinecraftReflection;
+import me.jumper251.replay.utils.ReflectionHelper;
 import me.jumper251.replay.utils.VersionUtil;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
@@ -74,7 +71,8 @@ public class WrapperPlayServerEntityTeleport extends AbstractPacket {
 	 */
 	public Vector getPosition() {
 		if (VersionUtil.isAbove(VersionUtil.VersionEnum.V26_3)) {
-			return getModernPosition();
+			Object positionPath = handle.getModifier().withType(ReflectionHelper.getInstance().getPositionPathClass()).read(0);
+			return positionPath != null ? ReflectionHelper.getInstance().getPositionPathEnd(positionPath) : new Vector();
 		}
 
 		return getStructure().getVectors().read(0);
@@ -86,7 +84,8 @@ public class WrapperPlayServerEntityTeleport extends AbstractPacket {
 	 */
 	public void setLocation(double x, double y, double z, float yaw, float pitch) {
 		if (VersionUtil.isAbove(VersionUtil.VersionEnum.V26_3)) {
-			setModernPosition(x, y, z);
+			handle.getModifier().withType(ReflectionHelper.getInstance().getPositionPathClass())
+					.write(0, ReflectionHelper.getInstance().createPositionPath(new Vector(x, y, z)));
 			handle.getFloat().write(0, yaw);
 			handle.getFloat().write(1, pitch);
 			return;
@@ -214,61 +213,5 @@ public class WrapperPlayServerEntityTeleport extends AbstractPacket {
 
 	public void setOnGround(boolean value) {
 		handle.getBooleans().write(0, value);
-	}
-
-	private Vector getModernPosition() {
-		PositionPath.init();
-
-		Object path = handle.getModifier().withType(PositionPath.TYPE).read(0);
-		if (path == null) {
-			return new Vector();
-		}
-
-		try {
-			Object position = PositionPath.END.invoke(path);
-			return new Vector(
-					(double) PositionPath.X.invoke(position),
-					(double) PositionPath.Y.invoke(position),
-					(double) PositionPath.Z.invoke(position)
-			);
-		} catch (ReflectiveOperationException e) {
-			throw new IllegalStateException("Cannot read the 26.3 entity position packet", e);
-		}
-	}
-
-	private void setModernPosition(double x, double y, double z) {
-		PositionPath.init();
-
-		try {
-			Object position = PositionPath.VEC3_CONSTRUCTOR.newInstance(x, y, z);
-			handle.getModifier().withType(PositionPath.TYPE).write(0, PositionPath.OF.invoke(null, position));
-		} catch (ReflectiveOperationException e) {
-			throw new IllegalStateException("Cannot write the 26.3 entity position packet", e);
-		}
-	}
-
-	private static final class PositionPath {
-		private static Class<?> TYPE;
-		private static Constructor<?> VEC3_CONSTRUCTOR;
-		private static Method OF, END, X, Y, Z;
-
-		private static synchronized void init() {
-			if (TYPE != null) return;
-
-			try {
-				TYPE = MinecraftReflection.getMinecraftClass("world.entity.PositionPath");
-
-				Class<?> vec3Class = MinecraftReflection.getMinecraftClass("world.phys.Vec3");
-				VEC3_CONSTRUCTOR = vec3Class.getConstructor(double.class, double.class, double.class);
-				X = vec3Class.getMethod("x");
-				Y = vec3Class.getMethod("y");
-				Z = vec3Class.getMethod("z");
-
-				OF = TYPE.getMethod("of", vec3Class);
-				END = TYPE.getMethod("endPosition");
-			} catch (ReflectiveOperationException e) {
-				throw new IllegalStateException("Cannot access the 26.3 entity position packet", e);
-			}
-		}
 	}
 }

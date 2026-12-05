@@ -142,9 +142,10 @@ public class PacketEntity implements IEntity{
 		head.setEntityID(this.id);
 		head.setHeadYaw(((byte)(yaw * 256 / 360)));
 		
-		packet.setDx((short) ((loc.getX() * 32 - this.location.getX() * 32) * 128));
-		packet.setDy((short) ((loc.getY() * 32 - this.location.getY() * 32) * 128));
-		packet.setDz((short) ((loc.getZ() * 32 - this.location.getZ() * 32) * 128));
+		packet.setDelta(
+				(short) ((loc.getX() * 32 - this.location.getX() * 32) * 128),
+				(short) ((loc.getY() * 32 - this.location.getY() * 32) * 128),
+				(short) ((loc.getZ() * 32 - this.location.getZ() * 32) * 128));
 		packet.setPitch(pitch);
 		packet.setYaw(yaw);
 

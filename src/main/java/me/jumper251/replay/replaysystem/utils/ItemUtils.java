@@ -4,6 +4,8 @@ import me.jumper251.replay.utils.version.MaterialBridge;
 import me.jumper251.replay.utils.VersionUtil;
 import me.jumper251.replay.utils.VersionUtil.VersionEnum;
 import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.CrossbowMeta;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -74,13 +76,30 @@ public class ItemUtils {
         return INTERACTABLE.contains(mat);
     }
 
+    public static boolean isUsable(ItemStack stack) {
+        if (stack == null) return false;
+
+        if (stack.getType().name().equals("CROSSBOW")) {
+            return !((CrossbowMeta) stack.getItemMeta()).hasChargedProjectiles();
+        }
+
+        return isUsable(stack.getType());
+    }
+
     public static boolean isUsable(Material mat) {
         if (mat == null) return false;
+
+        String name = mat.name();
+        if (name.equals("TRIDENT") || name.equals("SPYGLASS") || isSpear(mat)) return true;
 
         return mat.isEdible() || mat == Material.POTION || mat == Material.MILK_BUCKET || mat == Material.BOW || (!VersionUtil.isCompatible(VersionEnum.V1_8) && mat == Material.SHIELD) || (VersionUtil.isCompatible(VersionEnum.V1_8) && isSword(mat));
     }
 
     public static boolean isSword(Material mat) {
         return mat.name().contains("SWORD");
+    }
+
+    public static boolean isSpear(Material mat) {
+        return mat.name().endsWith("_SPEAR");
     }
 }

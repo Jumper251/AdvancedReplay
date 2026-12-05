@@ -79,7 +79,7 @@ public class RecordingListener extends AbstractListener {
 			if (e.getAction() == Action.RIGHT_CLICK_AIR || e.getAction() == Action.RIGHT_CLICK_BLOCK) {
 				
 				boolean isInteractable = e.getClickedBlock() != null && ItemUtils.isInteractable(e.getClickedBlock().getType());
-				if (e.getItem() != null && ItemUtils.isUsable(e.getItem().getType()) && (!isInteractable || p.isSneaking())) {
+				if (e.getItem() != null && ItemUtils.isUsable(e.getItem()) && (!isInteractable || p.isSneaking())) {
 					if (!this.recorder.getData().getWatcher(p.getName()).isBlocking()) {
 						PlayerWatcher watcher = this.recorder.getData().getWatcher(p.getName());
 						watcher.setBlocking(true);

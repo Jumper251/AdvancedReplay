@@ -315,7 +315,27 @@ public class WrapperPlayServerExplosion extends AbstractPacket {
 		if (VersionUtil.isBelow(VersionUtil.VersionEnum.V1_19)) return;
 		handle.getSoundEffects().write(0, value);
 	}
-	
+
+	/**
+	 * Retrieve whether the client plays the explosion sound.
+	 *
+	 * @return True if the sound is played.
+	 */
+	public boolean getPlaySound() {
+		if (!VersionUtil.isAbove(VersionUtil.VersionEnum.V26_3)) return true;
+		return handle.getBooleans().read(0);
+	}
+
+	/**
+	 * Set whether the client plays the explosion sound.
+	 *
+	 * @param value - new value.
+	 */
+	public void setPlaySound(boolean value) {
+		if (!VersionUtil.isAbove(VersionUtil.VersionEnum.V26_3)) return;
+		handle.getBooleans().write(0, value);
+	}
+
 	/**
 	 * Set the block interaction type from a string value.
 	 *

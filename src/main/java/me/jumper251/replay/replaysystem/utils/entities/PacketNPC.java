@@ -195,9 +195,10 @@ public class PacketNPC implements INPC{
 		head.setEntityID(this.id);
 		head.setHeadYaw(((byte)(yaw * 256 / 360)));
 		
-		packet.setDx((short) ((loc.getX() * 32 - this.location.getX() * 32) * 128));
-		packet.setDy((short) ((loc.getY() * 32 - this.location.getY() * 32) * 128));
-		packet.setDz((short) ((loc.getZ() * 32 - this.location.getZ() * 32) * 128));
+		packet.setDelta(
+				(short) ((loc.getX() * 32 - this.location.getX() * 32) * 128),
+				(short) ((loc.getY() * 32 - this.location.getY() * 32) * 128),
+				(short) ((loc.getZ() * 32 - this.location.getZ() * 32) * 128));
 		packet.setPitch(pitch);
 		packet.setYaw(yaw);
 
@@ -269,7 +270,7 @@ public class PacketNPC implements INPC{
 			if (id == 0 || id == 3) {
 				WrapperPlayServerSwingAnimation swing = new WrapperPlayServerSwingAnimation();
 				swing.setEntityID(this.id);
-				swing.setOffHand(id == 3);
+				swing.setHand(id == 3 ? EnumWrappers.Hand.OFF_HAND : EnumWrappers.Hand.MAIN_HAND);
 				packet = swing;
 			} else if (id >= 2 && id <= 5) {
 				WrapperPlayServerAnimation animation = new WrapperPlayServerAnimation();

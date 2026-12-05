@@ -1,5 +1,6 @@
 package me.jumper251.replay.utils;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.function.Consumer;
@@ -10,6 +11,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.util.Vector;
+
+import com.comphenix.protocol.utility.MinecraftReflection;
+import com.comphenix.protocol.wrappers.BukkitConverters;
+import com.comphenix.protocol.wrappers.EnumWrappers;
+import com.comphenix.protocol.wrappers.EnumWrappers.Hand;
 
 import me.jumper251.replay.ReplaySystem;
 import me.jumper251.replay.utils.VersionUtil.VersionEnum;
@@ -29,6 +36,22 @@ public class ReflectionHelper {
 
 	private Class<?> entityToggleSwimEventClass;
 
+	private Class<?> livingEntityClass;
+
+	private Class<?> swingDescriptionClass;
+
+	private Class<?> swingAnimationClass;
+
+	private Class<?> swingAnimationPacketClass;
+
+	private Class<?> vecDeltaClass;
+
+	private Class<?> linearVecDeltaClass;
+
+	private Class<?> positionPathClass;
+
+	private Class<?> vec3Class;
+
 	
 	private Method matchMaterial;
 
@@ -39,6 +62,28 @@ public class ReflectionHelper {
 	private Method blockDataGetMaterial;
 	
 	private Method sendTitle;
+
+	private Method getHandle;
+
+	private Method getCurrentSwing;
+
+	private Method swingDescriptionHand;
+
+	private Method linearVecDeltaX;
+
+	private Method linearVecDeltaY;
+
+	private Method linearVecDeltaZ;
+
+	private Method positionPathOf;
+
+	private Method positionPathEnd;
+
+	private Constructor<?> swingAnimationPacket;
+
+	private Constructor<?> linearVecDelta;
+
+	private Object defaultSwingAnimation;
 	
 	private ReflectionHelper() {
 		this.initializeClasses();
@@ -55,6 +100,17 @@ public class ReflectionHelper {
 
 			if (VersionUtil.isAbove(VersionEnum.V1_13)) {
 				this.entityToggleSwimEventClass = Class.forName("org.bukkit.event.entity.EntityToggleSwimEvent");
+			}
+
+			if (VersionUtil.isAbove(VersionEnum.V26_3)) {
+				this.livingEntityClass = Class.forName("net.minecraft.world.entity.LivingEntity");
+				this.swingDescriptionClass = Class.forName("net.minecraft.world.entity.LivingEntity$SwingDescription");
+				this.swingAnimationClass = Class.forName("net.minecraft.world.item.component.SwingAnimation");
+				this.swingAnimationPacketClass = Class.forName("net.minecraft.network.protocol.game.ClientboundSwingAnimationPacket");
+				this.vecDeltaClass = Class.forName("net.minecraft.network.protocol.game.VecDelta");
+				this.linearVecDeltaClass = Class.forName("net.minecraft.network.protocol.game.VecDelta$Linear");
+				this.positionPathClass = Class.forName("net.minecraft.world.entity.PositionPath");
+				this.vec3Class = Class.forName("net.minecraft.world.phys.Vec3");
 			}
 			
 		} catch (ClassNotFoundException e) {
@@ -75,10 +131,31 @@ public class ReflectionHelper {
 			if (VersionUtil.isAbove(VersionEnum.V1_21)) {
 				this.materialName = this.materialClass.getMethod("name");
 			}
+
+			if (VersionUtil.isAbove(VersionEnum.V26_3)) {
+				this.getHandle = MinecraftReflection.getCraftPlayerClass().getMethod("getHandle");
+				this.getCurrentSwing = this.livingEntityClass.getMethod("getCurrentSwing");
+				this.swingDescriptionHand = this.swingDescriptionClass.getMethod("hand");
+
+				this.swingAnimationPacket = this.swingAnimationPacketClass.getConstructor(int.class, EnumWrappers.getHandClass(), this.swingAnimationClass);
+				this.defaultSwingAnimation = this.swingAnimationClass.getField("DEFAULT").get(null);
+
+				this.linearVecDelta = this.linearVecDeltaClass.getConstructor(short.class, short.class, short.class);
+				this.linearVecDeltaX = this.linearVecDeltaClass.getMethod("xa");
+				this.linearVecDeltaY = this.linearVecDeltaClass.getMethod("ya");
+				this.linearVecDeltaZ = this.linearVecDeltaClass.getMethod("za");
+
+				this.positionPathOf = this.positionPathClass.getMethod("of", this.vec3Class);
+				this.positionPathEnd = this.positionPathClass.getMethod("endPosition");
+			}
 			
 		} catch (NoSuchMethodException e) {
 			e.printStackTrace();
 		} catch (SecurityException e) {
+			e.printStackTrace();
+		} catch (NoSuchFieldException e) {
+			e.printStackTrace();
+		} catch (IllegalAccessException e) {
 			e.printStackTrace();
 		}
 	}
@@ -126,6 +203,89 @@ public class ReflectionHelper {
 		
 	}
 	
+
+	public Object getCurrentSwing(Player player) {
+		if (this.getCurrentSwing == null) return null;
+
+		try {
+			return this.getCurrentSwing.invoke(this.getHandle.invoke(player));
+		} catch (IllegalAccessException | InvocationTargetException e) {
+			e.printStackTrace();
+			return null;
+		}
+	}
+
+	public boolean isOffHandSwing(Object swing) {
+		try {
+			return EnumWrappers.getHandConverter().getSpecific(this.swingDescriptionHand.invoke(swing)) == Hand.OFF_HAND;
+		} catch (IllegalAccessException | InvocationTargetException e) {
+			e.printStackTrace();
+			return false;
+		}
+	}
+
+	public Object createSwingAnimationPacket(int entityId) {
+		try {
+			return this.swingAnimationPacket.newInstance(entityId, EnumWrappers.getHandConverter().getGeneric(Hand.MAIN_HAND), this.defaultSwingAnimation);
+		} catch (InstantiationException | IllegalAccessException | InvocationTargetException e) {
+			e.printStackTrace();
+			return null;
+		}
+	}
+
+	public Class<?> getVecDeltaClass() {
+		return this.vecDeltaClass;
+	}
+
+	public Object createVecDelta(short dx, short dy, short dz) {
+		try {
+			return this.linearVecDelta.newInstance(dx, dy, dz);
+		} catch (InstantiationException | IllegalAccessException | InvocationTargetException e) {
+			e.printStackTrace();
+			return null;
+		}
+	}
+
+	public short[] getVecDeltaOffsets(Object vecDelta) {
+		if (vecDelta == null) return new short[3];
+
+		if (!this.linearVecDeltaClass.isInstance(vecDelta)) {
+			throw new IllegalStateException("Stepped deltas have no single offset");
+		}
+
+		try {
+			return new short[] {
+					(short) this.linearVecDeltaX.invoke(vecDelta),
+					(short) this.linearVecDeltaY.invoke(vecDelta),
+					(short) this.linearVecDeltaZ.invoke(vecDelta)
+			};
+		} catch (IllegalAccessException | InvocationTargetException e) {
+			e.printStackTrace();
+			return new short[3];
+		}
+	}
+
+	public Class<?> getPositionPathClass() {
+		return this.positionPathClass;
+	}
+
+	public Object createPositionPath(Vector position) {
+		try {
+			return this.positionPathOf.invoke(null, BukkitConverters.getVectorConverter().getGeneric(position));
+		} catch (IllegalAccessException | InvocationTargetException e) {
+			e.printStackTrace();
+			return null;
+		}
+	}
+
+	public Vector getPositionPathEnd(Object positionPath) {
+		try {
+			return BukkitConverters.getVectorConverter().getSpecific(this.positionPathEnd.invoke(positionPath));
+		} catch (IllegalAccessException | InvocationTargetException e) {
+			e.printStackTrace();
+			return new Vector();
+		}
+	}
 	
 	public static ReflectionHelper getInstance() {
 		if (instance == null) instance = new ReflectionHelper();

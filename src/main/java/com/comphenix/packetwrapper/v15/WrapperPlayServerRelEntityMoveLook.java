@@ -18,9 +18,7 @@
  */
 package com.comphenix.packetwrapper.v15;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
-
+import me.jumper251.replay.utils.ReflectionHelper;
 import me.jumper251.replay.utils.VersionUtil;
 import me.jumper251.replay.utils.VersionUtil.VersionEnum;
 
@@ -31,7 +29,6 @@ import com.comphenix.packetwrapper.AbstractPacket;
 import com.comphenix.protocol.PacketType;
 import com.comphenix.protocol.events.PacketContainer;
 import com.comphenix.protocol.events.PacketEvent;
-import com.comphenix.protocol.utility.MinecraftReflection;
 
 public class WrapperPlayServerRelEntityMoveLook extends AbstractPacket {
 	public static final PacketType TYPE =
@@ -107,8 +104,7 @@ public class WrapperPlayServerRelEntityMoveLook extends AbstractPacket {
 	public void setDx(short value) {
 		if (VersionUtil.isAbove(VersionEnum.V26_3)) {
 			short[] delta = getDelta();
-			delta[0] = value;
-			setDelta(delta[0], delta[1], delta[2]);
+			setDelta(value, delta[1], delta[2]);
 			return;
 		}
 
@@ -136,8 +132,7 @@ public class WrapperPlayServerRelEntityMoveLook extends AbstractPacket {
 	public void setDy(short value) {
 		if (VersionUtil.isAbove(VersionEnum.V26_3)) {
 			short[] delta = getDelta();
-			delta[1] = value;
-			setDelta(delta[0], delta[1], delta[2]);
+			setDelta(delta[0], value, delta[2]);
 			return;
 		}
 
@@ -165,12 +160,30 @@ public class WrapperPlayServerRelEntityMoveLook extends AbstractPacket {
 	public void setDz(short value) {
 		if (VersionUtil.isAbove(VersionEnum.V26_3)) {
 			short[] delta = getDelta();
-			delta[2] = value;
-			setDelta(delta[0], delta[1], delta[2]);
+			setDelta(delta[0], delta[1], value);
 			return;
 		}
 
 		handle.getShorts().write(2, (value));
+	}
+
+	/**
+	 * Set DX, DY and DZ at once.
+	 *
+	 * @param dx - new DX.
+	 * @param dy - new DY.
+	 * @param dz - new DZ.
+	 */
+	public void setDelta(short dx, short dy, short dz) {
+		if (VersionUtil.isAbove(VersionEnum.V26_3)) {
+			ReflectionHelper helper = ReflectionHelper.getInstance();
+			handle.getModifier().withType(helper.getVecDeltaClass()).write(0, helper.createVecDelta(dx, dy, dz));
+			return;
+		}
+
+		handle.getShorts().write(0, dx);
+		handle.getShorts().write(1, dy);
+		handle.getShorts().write(2, dz);
 	}
 
 	/**
@@ -229,52 +242,7 @@ public class WrapperPlayServerRelEntityMoveLook extends AbstractPacket {
 	}
 
 	private short[] getDelta() {
-		Delta.init();
-
-		Object delta = handle.getModifier().withType(Delta.TYPE).read(0);
-		if (!Delta.LINEAR.isInstance(delta)) {
-			return new short[3];
-		}
-
-		try {
-			return new short[] {
-					(short) Delta.X.invoke(delta),
-					(short) Delta.Y.invoke(delta),
-					(short) Delta.Z.invoke(delta)
-			};
-		} catch (ReflectiveOperationException e) {
-			throw new IllegalStateException("Cannot read the 26.3 entity move packet", e);
-		}
-	}
-
-	private void setDelta(short x, short y, short z) {
-		Delta.init();
-
-		try {
-			handle.getModifier().withType(Delta.TYPE).write(0, Delta.CONSTRUCTOR.newInstance(x, y, z));
-		} catch (ReflectiveOperationException e) {
-			throw new IllegalStateException("Cannot write the 26.3 entity move packet", e);
-		}
-	}
-
-	private static final class Delta {
-		private static Class<?> TYPE, LINEAR;
-		private static Constructor<?> CONSTRUCTOR;
-		private static Method X, Y, Z;
-
-		private static synchronized void init() {
-			if (TYPE != null) return;
-
-			try {
-				TYPE = MinecraftReflection.getMinecraftClass("network.protocol.game.VecDelta");
-				LINEAR = MinecraftReflection.getMinecraftClass("network.protocol.game.VecDelta$Linear");
-				CONSTRUCTOR = LINEAR.getConstructor(short.class, short.class, short.class);
-				X = LINEAR.getMethod("xa");
-				Y = LINEAR.getMethod("ya");
-				Z = LINEAR.getMethod("za");
-			} catch (ReflectiveOperationException e) {
-				throw new IllegalStateException("Cannot access the 26.3 entity move packet", e);
-			}
-		}
+		ReflectionHelper helper = ReflectionHelper.getInstance();
+		return helper.getVecDeltaOffsets(handle.getModifier().withType(helper.getVecDeltaClass()).read(0));
 	}
 }
