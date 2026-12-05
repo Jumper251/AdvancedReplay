@@ -39,6 +39,11 @@ public class ReplayPlayCommand extends SubCommand {
 
 			try {
 				ReplaySaver.load(args[1], replay -> {
+					if (replay == null) {
+						Messages.REPLAY_PLAY_ERROR.arg("replay", name).send(p);
+						return;
+					}
+
 					Messages.REPLAY_PLAY.arg("duration", replay.getData().getDuration() / 20).send(p);
                     replay.play(p);
                 });

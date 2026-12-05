@@ -41,6 +41,11 @@ public class ReplayInfoCommand extends SubCommand {
 			Messages.REPLAY_INFO_LOADING.arg("replay", name).send(cs);
 
 			ReplaySaver.load(name, replay -> {
+				if (replay == null) {
+					Messages.REPLAY_PLAY_ERROR.arg("replay", name).send(cs);
+					return;
+				}
+
 				ReplayInfo info = replay.getReplayInfo() != null ? replay.getReplayInfo() : new ReplayInfo(replay.getId(), replay.getData().getCreator(), null, replay.getData().getDuration());
 				ReplayStats stats = ReplayOptimizer.analyzeReplay(replay);				
 				
